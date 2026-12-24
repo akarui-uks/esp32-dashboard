@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P03 Web Remote</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --green: #22c55e;
+    --yellow: #eab308;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --off: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+  }
+  h1 { margin: 0; font-size: 1.5rem; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 0.9rem; font-weight: 600; padding: 6px 14px;
+    border-radius: 999px; background: var(--card);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); }
+  .pill.ok .dot { background: var(--green); }
+  .pill.bad .dot { background: var(--red); }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border-radius: 16px; padding: 24px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  }
+  .remote {
+    background: #0b1220; border: 2px solid #334155; border-radius: 22px;
+    padding: 20px; max-width: 300px; margin: 0 auto;
+  }
+  .remote button {
+    width: 100%; padding: 12px; border: none; border-radius: 12px;
+    font-size: 0.95rem; font-weight: 700; cursor: pointer;
+    background: #1e293b; color: var(--ink); transition: transform 0.08s;
+  }
+  .remote button:active:not(:disabled) { transform: scale(0.96); }
+  .remote button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .r-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 12px 0; }
+  .r-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+  .btn-pwr { background: var(--red) !important; color: #fff !important; }
+  .btn-r { border-bottom: 4px solid var(--red) !important; }
+  .btn-y { border-bottom: 4px solid var(--yellow) !important; }
+  .btn-g { border-bottom: 4px solid var(--green) !important; }
+  .btn-active { background: var(--blue) !important; color: #fff !important; }
+
+  .leds { display: flex; justify-content: center; gap: 24px; margin: 18px 0 24px; }
+  .led-wrap { text-align: center; font-size: 0.85rem; color: var(--muted); }
+  .led {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: var(--off); border: 4px solid #0f172a;
+    margin: 0 auto 8px; transition: background 0.12s, box-shadow 0.12s;
+  }
+  .led.r-on { background: var(--red); box-shadow: 0 0 28px rgba(239,68,68,0.8); }
+  .led.y-on { background: var(--yellow); box-shadow: 0 0 28px rgba(234,179,8,0.8); }
+  .led.g-on { background: var(--green); box-shadow: 0 0 28px rgba(34,197,94,0.8); }
+
+  dl { margin: 0; }
+  dl div {
+    display: flex; justify-content: space-between;
+    padding: 8px 0; border-top: 1px solid #334155; font-size: 0.92rem;
+  }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: 700; }
+
+  details.conn-box {
+    margin-top: 20px; background: var(--card); border-radius: 16px;
+    padding: 16px 20px;
+  }
+  details.conn-box summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; }
+  .conn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 600px) { .conn-grid { grid-template-columns: 1fr; } }
+  .conn-grid label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+  .conn-grid input {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid #334155; background: #0f172a; color: #fff;
+  }
+  .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .conn-actions button {
+    padding: 8px 14px; border: none; border-radius: 8px;
+    background: #334155; color: #fff; font-weight: 600; cursor: pointer;
+  }
+  .conn-actions button.primary { background: var(--blue); }
+
+  .log {
+    margin-top: 20px; background: var(--card); border-radius: 16px;
+    padding: 16px 20px; max-height: 160px; overflow-y: auto;
+    font-family: ui-monospace, monospace; font-size: 0.83rem;
+  }
+  .log div { padding: 3px 0; border-bottom: 1px solid #334155; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>P03 Web Remote</h1>
+    <div id="conn" class="pill"><span class="dot"></span><span id="connText">Connecting...</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="remote">
+        <button class="btn-pwr" data-cmd="POWER" disabled>⏻ POWER</button>
+        <div class="r-row-2">
+          <button data-cmd="ALL_ON" disabled>ALL ON</button>
+          <button data-cmd="ALL_OFF" disabled>ALL OFF</button>
+        </div>
+        <div class="r-row">
+          <button class="btn-r" data-cmd="TOGGLE R" disabled>RED</button>
+          <button class="btn-y" data-cmd="TOGGLE Y" disabled>YEL</button>
+          <button class="btn-g" data-cmd="TOGGLE G" disabled>GRN</button>
+        </div>
+        <div class="r-row">
+          <button id="mSolid" data-cmd="MODE SOLID" disabled>SOLID</button>
+          <button id="mChase" data-cmd="MODE CHASE" disabled>CHASE</button>
+          <button id="mBlink" data-cmd="MODE BLINK" disabled>BLINK</button>
+        </div>
+        <button data-cmd="STATUS" disabled>↻ STATUS</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;font-size:1.1rem">Live LED State</h2>
+      <div class="leds">
+        <div class="led-wrap"><div id="ledR" class="led"></div>GPIO 25</div>
+        <div class="led-wrap"><div id="ledY" class="led"></div>GPIO 26</div>
+        <div class="led-wrap"><div id="ledG" class="led"></div>GPIO 27</div>
+      </div>
+      <dl>
+        <div><dt>Topic</dt><dd id="activeTopic">–</dd></div>
+        <div><dt>Power</dt><dd id="stPower">–</dd></div>
+        <div><dt>Mode</dt><dd id="stMode">–</dd></div>
+        <div><dt>Last Key Sent</dt><dd id="stKey">–</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <details class="conn-box">
+    <summary>MQTT Connection Settings</summary>
+    <div class="conn-grid">
+      <div>
+        <label for="cfgBroker">Broker (WebSocket URL)</label>
+        <input id="cfgBroker" type="text">
+      </div>
+      <div>
+        <label for="cfgBase">Base Topic</label>
+        <input id="cfgBase" type="text">
+      </div>
+    </div>
+    <div class="conn-actions">
+      <button class="primary" id="saveConn">Save &amp; Reconnect</button>
+      <button id="presetP03">Use p03</button>
+      <button id="presetMosq">Mosquitto</button>
+      <button id="resetConn">Reset</button>
+    </div>
+  </details>
+
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+const DEFAULTS = {
+  broker: "wss://broker.emqx.io:8084/mqtt",
+  base: "esp32lab/student32/p03"
+};
+const STORAGE_KEY = "esp32-p03-conn";
+
+let cfg = { ...DEFAULTS };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}); } catch (e) {}
+
+const $ = id => document.getElementById(id);
+$("cfgBroker").value = cfg.broker;
+$("cfgBase").value = cfg.base;
+$("activeTopic").textContent = cfg.base;
+
+let client = null;
+let powerOn = false, rOn = false, yOn = false, gOn = false, mode = "SOLID";
+let animTimer = null, animStep = 0;
+
+function addLog(msg) {
+  const d = document.createElement("div");
+  d.textContent = `[${new Date().toLocaleTimeString([], { hour12: false })}] ${msg}`;
+  $("log").prepend(d);
+  while ($("log").children.length > 30) $("log").lastChild.remove();
+}
+
+function updateLeds() {
+  $("ledR").classList.remove("r-on");
+  $("ledY").classList.remove("y-on");
+  $("ledG").classList.remove("g-on");
+
+  if (!powerOn) return;
+  if (mode === "SOLID") {
+    if (rOn) $("ledR").classList.add("r-on");
+    if (yOn) $("ledY").classList.add("y-on");
+    if (gOn) $("ledG").classList.add("g-on");
+  } else if (mode === "CHASE") {
+    if (animStep === 0) $("ledR").classList.add("r-on");
+    if (animStep === 1) $("ledY").classList.add("y-on");
+    if (animStep === 2) $("ledG").classList.add("g-on");
+  } else if (mode === "BLINK" && animStep === 1) {
+    $("ledR").classList.add("r-on");
+    $("ledY").classList.add("y-on");
+    $("ledG").classList.add("g-on");
+  }
+}
+
+function syncAnim() {
+  if (animTimer) { clearInterval(animTimer); animTimer = null; }
+  if (powerOn && mode === "CHASE") {
+    animTimer = setInterval(() => { animStep = (animStep + 1) % 3; updateLeds(); }, 300);
+  } else if (powerOn && mode === "BLINK") {
+    animTimer = setInterval(() => { animStep = (animStep + 1) % 2; updateLeds(); }, 350);
+  }
+  updateLeds();
+}
+
+function setButtons(enabled) {
+  document.querySelectorAll(".remote button").forEach(b => b.disabled = !enabled);
+}
+
+function connectMqtt() {
+  if (client) { try { client.end(true); } catch (e) {} }
+  $("conn").className = "pill";
+  $("connText").textContent = "Connecting...";
+  setButtons(false);
+
+  client = mqtt.connect(cfg.broker, {
+    clientId: "web-p03-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000
+  });
+
+  client.on("connect", () => {
+    $("conn").className = "pill ok";
+    $("connText").textContent = "Connected";
+    setButtons(true);
+    client.subscribe(cfg.base + "/#");
+    addLog(`Connected to ${cfg.broker} (${cfg.base})`);
+  });
+
+  client.on("close", () => {
+    $("conn").className = "pill bad";
+    $("connText").textContent = "Disconnected";
+    setButtons(false);
+  });
+
+  client.on("message", (topic, payload) => {
+    const leaf = topic.replace(cfg.base + "/", "");
+    const val = payload.toString();
+
+    if (leaf === "state/power") { powerOn = (val === "ON"); $("stPower").textContent = val; syncAnim(); }
+    else if (leaf === "state/mode") {
+      mode = val; $("stMode").textContent = val;
+      ["mSolid", "mChase", "mBlink"].forEach(id => $(id).classList.remove("btn-active"));
+      if (val === "SOLID") $("mSolid").classList.add("btn-active");
+      if (val === "CHASE") $("mChase").classList.add("btn-active");
+      if (val === "BLINK") $("mBlink").classList.add("btn-active");
+      syncAnim();
+    }
+    else if (leaf === "state/r") { rOn = (val === "ON"); updateLeds(); }
+    else if (leaf === "state/y") { yOn = (val === "ON"); updateLeds(); }
+    else if (leaf === "state/g") { gOn = (val === "ON"); updateLeds(); }
+    else if (leaf === "event/key") { $("stKey").textContent = val; }
+    else if (leaf === "reply") { addLog("Board: " + val); }
+    else if (leaf === "status") {
+      addLog("Board status: " + val);
+      $("conn").className = val === "online" ? "pill ok" : "pill bad";
+      $("connText").textContent = val === "online" ? "Board online" : "Board offline";
+    }
+  });
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-cmd]");
+  if (b && client && client.connected) {
+    client.publish(cfg.base + "/cmd", b.dataset.cmd, { qos: 1 });
+    addLog("Sent: " + b.dataset.cmd);
+  }
+});
+
+function applySettings(broker, base) {
+  cfg.broker = broker.trim();
+  cfg.base = base.trim().replace(/\/+$/, "");
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  $("cfgBroker").value = cfg.broker;
+  $("cfgBase").value = cfg.base;
+  $("activeTopic").textContent = cfg.base;
+  connectMqtt();
+}
+
+$("saveConn").onclick = () => applySettings($("cfgBroker").value, $("cfgBase").value);
+$("presetP03").onclick = () => applySettings($("cfgBroker").value, "esp32lab/student32/p03");
+$("presetMosq").onclick = () => applySettings("wss://test.mosquitto.org:8081/mqtt", $("cfgBase").value);
+$("resetConn").onclick = () => applySettings(DEFAULTS.broker, DEFAULTS.base);
+
+connectMqtt();
+</script>
+</body>
+</html>
