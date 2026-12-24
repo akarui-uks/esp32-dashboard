@@ -1,226 +1,331 @@
 <!DOCTYPE html>
-<!--
-  P02 Traffic light with pedestrian button - web dashboard
-  Open this file in a browser while the ESP32 (or the Wokwi simulation) is running.
-  The page and the board meet on the same public MQTT broker:
-    broker : wss://broker.emqx.io:8084/mqtt
-    topics : esp32lab/student32/p02/...
-  These match iot_link.h. If you change them there, change CONFIG below too.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>P02 Traffic light with pedestrian button</title>
+<title>P02 2-LED Traffic Light</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
 <style>
-:root { --bench:#e4ebee; --ink:#14242e; --soft:#4d626e; --rule:#b4c3ca; --panel:#123038; --glass:#d9e8ea; --dim:#7f9ca3; --accent:#46c37b; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bench); color:var(--ink); font:16px/1.5 "Trebuchet MS","Segoe UI",Verdana,sans-serif; }
-header, main, footer { max-width:1060px; margin:0 auto; padding:0 24px; }
-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 24px; padding-top:28px; padding-bottom:16px; }
-h1 { font-size:28px; line-height:1.2; margin:0; }
-h2 { font-size:17px; margin:28px 0 8px; }
-.side h2:first-child { margin-top:0; }
-#link { font-weight:bold; margin:0; }
-#link::before { content:""; display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:8px; background:#c98a12; }
-#link.ok::before { background:#1d8a4e; }
-#link.bad::before { background:#c0312b; }
-main { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:32px; }
-.panel { background:var(--panel); color:var(--glass); border-radius:6px; padding:24px; min-height:380px; display:flex; flex-direction:column; justify-content:center; align-self:start; }
-.panel svg, .panel canvas { display:block; width:100%; max-height:380px; }
-.panel .say { text-align:center; font-size:24px; font-weight:bold; margin:16px 0 0; min-height:1.5em; }
-.panel .hint { text-align:center; color:#a9c1c6; margin:4px 0 0; font-size:15px; }
-.panel canvas.trend { height:120px; margin-top:20px; }
-button { font:inherit; font-weight:bold; padding:9px 16px; border:2px solid var(--ink); border-radius:4px; background:transparent; color:var(--ink); cursor:pointer; }
-button.main, button.on { background:var(--ink); color:#fff; }
-button:hover:not(:disabled) { background:#2c4757; color:#fff; }
-button:disabled { opacity:.45; cursor:not-allowed; }
-:focus-visible { outline:3px solid #d9780a; outline-offset:2px; }
-.row { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
-form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:0 0 12px; }
-label { font-size:15px; color:var(--soft); flex:1 1 130px; }
-input, select { display:block; width:100%; font:inherit; color:var(--ink); background:#fff; border:1px solid #7f939d; border-radius:4px; padding:8px; }
-input[type=range] { padding:0; height:32px; accent-color:var(--ink); }
-input[type=color] { height:48px; padding:4px; }
-dl { margin:0; }
-dl div { display:flex; justify-content:space-between; gap:16px; padding:7px 0; border-top:1px solid var(--rule); }
-dt { color:var(--soft); } dd { margin:0; font-weight:bold; text-align:right; font-variant-numeric:tabular-nums; }
-.wide { grid-column:1/-1; }
-#log { list-style:none; margin:0; padding:0; max-height:230px; overflow:auto; border-top:1px solid var(--rule); font-size:15px; }
-#log li { display:grid; grid-template-columns:84px 130px minmax(0,1fr); gap:12px; padding:5px 0; border-bottom:1px solid var(--rule); }
-#log span { color:var(--soft); overflow-wrap:anywhere; } #log b { font-weight:normal; overflow-wrap:anywhere; white-space:pre-wrap; }
-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
-th, td { text-align:left; padding:6px 8px 6px 0; border-bottom:1px solid var(--rule); }
-.panel th, .panel td { border-color:#2d525b; }
-footer { padding-top:24px; padding-bottom:40px; }
-summary { cursor:pointer; font-weight:bold; }
-.note { color:var(--soft); font-size:15px; margin:0 0 12px; max-width:70ch; }
-@media (max-width:760px) { main { grid-template-columns:minmax(0,1fr); gap:24px; } .panel { min-height:300px; } header, main, footer { padding-left:16px; padding-right:16px; } #log li { grid-template-columns:76px minmax(0,1fr); } #log b { grid-column:1/-1; } }
-@media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --off: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  h1 { margin: 0; font-size: 1.5rem; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--card);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
+  .pill.ok .dot { background: var(--green); }
+  .pill.bad .dot { background: var(--red); }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  }
+  .signal-box {
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    margin: 12px 0 20px;
+  }
+  .lamp-wrap { text-align: center; }
+  .lamp {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: var(--off);
+    border: 4px solid #0f172a;
+    transition: background 0.1s ease, box-shadow 0.1s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.2rem;
+    margin: 0 auto 10px;
+  }
+  .lamp.green-on {
+    background: var(--green);
+    box-shadow: 0 0 36px rgba(34, 197, 94, 0.75);
+  }
+  .lamp.red-on {
+    background: var(--red);
+    box-shadow: 0 0 36px rgba(239, 68, 68, 0.75);
+  }
+  .status-text {
+    text-align: center;
+    font-size: 1.35rem;
+    font-weight: 700;
+    margin: 0;
+  }
+  .sub-text {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin: 6px 0 0;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    background: #3b82f6;
+    color: #fff;
+    margin-bottom: 18px;
+  }
+  .btn:hover:not(:disabled) { background: #2563eb; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .switch-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0f172a;
+    padding: 14px 16px;
+    border-radius: 10px;
+    margin-bottom: 18px;
+  }
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 52px;
+    height: 28px;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background: #475569; border-radius: 28px; transition: .2s;
+  }
+  .slider:before {
+    content: ""; position: absolute; height: 22px; width: 22px;
+    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s;
+  }
+  input:checked + .slider { background: var(--amber); }
+  input:checked + .slider:before { transform: translateX(24px); }
+
+  dl { margin: 0; }
+  dl div {
+    display: flex; justify-content: space-between;
+    padding: 8px 0; border-top: 1px solid #334155; font-size: 0.95rem;
+  }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-weight: 700; }
+
+  .log {
+    margin-top: 20px;
+    background: var(--card);
+    border-radius: 16px;
+    padding: 16px 20px;
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+  }
+  .log div { padding: 3px 0; border-bottom: 1px solid #334155; color: var(--muted); }
 </style>
 </head>
 <body>
-<header>
-  <h1>P02 Traffic light with pedestrian button</h1>
-  <p id="link" role="status">Connecting to the broker</p>
-</header>
-<main>
-  <section class="panel" aria-label="Live view">
-    <svg viewBox="0 0 320 300" role="img" aria-label="Traffic light and walk sign">
-      <rect x="60" y="10" width="90" height="250" rx="10" fill="#081c22"/><rect x="98" y="260" width="14" height="40" fill="#4d6b73"/>
-      <circle id="red" cx="105" cy="55" r="33"/><circle id="yel" cx="105" cy="135" r="33"/><circle id="grn" cx="105" cy="215" r="33"/>
-      <rect x="195" y="90" width="90" height="100" rx="6" fill="#081c22"/><rect x="233" y="190" width="14" height="110" fill="#4d6b73"/>
-      <text id="walk" x="240" y="148" text-anchor="middle" font-size="24" font-weight="bold">WALK</text>
-    </svg>
-    <p class="say" id="phase">–</p>
-  </section>
-  <section class="side">
-    <h2>Controls</h2>
-    <div class="row">
-      <button data-cmd="WALK" class="main">Request to cross</button>
-    </div>
-    <form data-cmd="GREEN {green}"><label>Minimum green time (2 to 60 s) <input name="green" id="green" type="number" min="2" max="60" value="5" required></label><button>Set</button></form>
-    <h2>Readings</h2>
-    <dl>
-      <div><dt>Pedestrian request</dt><dd id="req">–</dd></div>
-      <div><dt>Last request came from</dt><dd id="src">–</dd></div>
-      <div><dt>Crossings</dt><dd id="cross">–</dd></div>
-    </dl>
-  </section>
-  <section class="wide">
-    <h2>Messages</h2>
-    <ul id="log"></ul>
-  </section>
-</main>
-<footer>
-  <details>
-    <summary>Connection settings</summary>
-    <p class="note">These must match iot_link.h on the board. If you change your student ID there, change the topic here.</p>
-    <form id="setup">
-      <label>Broker (WebSocket address) <input name="broker" required></label>
-      <label>Topic <input name="base" required></label>
-      <button>Save and reconnect</button>
-      <button type="button" id="reset">Use defaults</button>
-    </form>
-  </details>
-</footer>
+<div class="wrap">
+  <header>
+    <h1>P02 Traffic Light (2-LED)</h1>
+    <div id="conn" class="pill"><span class="dot"></span><span id="connText">Connecting...</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="signal-box">
+        <div class="lamp-wrap">
+          <div id="lampGreen" class="lamp">🚗</div>
+          <div>Cars (GPIO 27)</div>
+        </div>
+        <div class="lamp-wrap">
+          <div id="lampRed" class="lamp">🚶</div>
+          <div>Humans (GPIO 25)</div>
+        </div>
+      </div>
+      <p id="phase" class="status-text">Waiting for board...</p>
+      <p id="phaseSub" class="sub-text">Blinks 5 times before changing</p>
+    </section>
+
+    <section class="card">
+      <button id="walkBtn" class="btn" disabled>🚶 Request to Cross (WALK)</button>
+
+      <div class="switch-row">
+        <div>
+          <strong>Maintenance Off</strong>
+          <div style="font-size:0.8rem;color:var(--muted)">Turns both LEDs off</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="maintToggle" disabled>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <dl>
+        <div><dt>Pedestrian Request</dt><dd id="req">–</dd></div>
+        <div><dt>Last Request From</dt><dd id="src">–</dd></div>
+        <div><dt>Total Crossings</dt><dd id="cross">–</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <div class="log" id="log"></div>
+</div>
 
 <script>
-// ---------- settings (same broker and topic as iot_link.h) ----------
-const CONFIG = {
-  "id": "p02",
-  "broker": "wss://broker.emqx.io:8084/mqtt",
-  "base": "esp32lab/student32/p02",
-  "lwt": true
+const BROKER = "wss://broker.emqx.io:8084/mqtt";
+const BASE   = "esp32lab/student32/p02";
+
+const $ = id => document.getElementById(id);
+let currentState = "";
+let blinkTimer = null;
+let blinkPhase = false;
+
+function addLog(msg) {
+  const d = document.createElement("div");
+  d.textContent = `[${new Date().toLocaleTimeString([], { hour12: false })}] ${msg}`;
+  $("log").prepend(d);
+  while ($("log").children.length > 30) $("log").lastChild.remove();
+}
+
+function updateVisuals() {
+  const g = $("lampGreen");
+  const r = $("lampRed");
+  g.classList.remove("green-on");
+  r.classList.remove("red-on");
+
+  if (currentState === "CAR_GREEN") {
+    g.classList.add("green-on");
+    $("phase").textContent = "CARS GO";
+    $("phaseSub").textContent = "Green LED solid ON";
+  } else if (currentState === "CAR_BLINK") {
+    if (blinkPhase) g.classList.add("green-on");
+    $("phase").textContent = "CARS STOPPING";
+    $("phaseSub").textContent = "Blinking 5 times before red...";
+  } else if (currentState === "PED_RED") {
+    r.classList.add("red-on");
+    $("phase").textContent = "PEDESTRIANS WALK";
+    $("phaseSub").textContent = "Red LED solid ON";
+  } else if (currentState === "PED_BLINK") {
+    if (blinkPhase) r.classList.add("red-on");
+    $("phase").textContent = "FINISH CROSSING";
+    $("phaseSub").textContent = "Blinking 5 times before green...";
+  } else if (currentState === "MAINT_OFF") {
+    $("phase").textContent = "MAINTENANCE OFF";
+    $("phaseSub").textContent = "System paused — LEDs off";
+  }
+}
+
+function setBlinkLoop(active) {
+  if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; }
+  if (active) {
+    blinkPhase = true;
+    updateVisuals();
+    blinkTimer = setInterval(() => {
+      blinkPhase = !blinkPhase;
+      updateVisuals();
+    }, 300);
+  }
+}
+
+const client = mqtt.connect(BROKER, {
+  clientId: "web-p02-" + Math.random().toString(16).slice(2, 10),
+  reconnectPeriod: 3000
+});
+
+client.on("connect", () => {
+  $("conn").className = "pill ok";
+  $("connText").textContent = "Connected";
+  $("walkBtn").disabled = false;
+  $("maintToggle").disabled = false;
+  client.subscribe(BASE + "/#");
+  addLog("Connected to broker.emqx.io");
+});
+
+client.on("close", () => {
+  $("conn").className = "pill bad";
+  $("connText").textContent = "Disconnected";
+  $("walkBtn").disabled = true;
+  $("maintToggle").disabled = true;
+});
+
+client.on("message", (topic, payload) => {
+  const leaf = topic.replace(BASE + "/", "");
+  const val = payload.toString();
+
+  if (leaf === "state/light") {
+    currentState = val;
+    setBlinkLoop(val === "CAR_BLINK" || val === "PED_BLINK");
+    updateVisuals();
+    $("maintToggle").checked = (val === "MAINT_OFF");
+    $("walkBtn").disabled = (val === "MAINT_OFF");
+    addLog(`state/light -> ${val}`);
+  } else if (leaf === "state/request") {
+    $("req").textContent = val === "WAITING" ? "Waiting" : "None";
+  } else if (leaf === "event/request") {
+    $("src").textContent = val;
+  } else if (leaf === "tele/crossings") {
+    $("cross").textContent = val;
+  } else if (leaf === "status") {
+    addLog(`Board status: ${val}`);
+    if (val === "offline") {
+      $("conn").className = "pill bad";
+      $("connText").textContent = "Board offline";
+    } else if (val === "online") {
+      $("conn").className = "pill ok";
+      $("connText").textContent = "Board online";
+    }
+  }
+});
+
+$("walkBtn").onclick = () => {
+  client.publish(BASE + "/cmd", "WALK", { qos: 1 });
+  addLog("Sent command: WALK");
 };
 
-const KEY = 'esp32-dashboard-' + CONFIG.id;
-try { Object.assign(CONFIG, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* storage blocked: use defaults */ }
-
-// ---------- small helpers ----------
-const $ = id => document.getElementById(id);
-const show = (id, value) => { $(id).textContent = value; };
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const fill = (id, value) => { if (document.activeElement !== $(id)) $(id).value = value; };
-const pick = (attr, value) => document.querySelectorAll('[' + attr + ']').forEach(b => {
-  const yes = b.getAttribute(attr) === value; b.classList.toggle('on', yes); b.setAttribute('aria-pressed', yes); });
-
-// ---------- MQTT ----------
-let client = null, lastHeard = 0, board = '', failures = 0;
-const also = [];
-const handlers = {};
-const on = (leaf, fn) => { handlers[leaf] = fn; };
-const onJson = (leaf, fn) => on(leaf, text => {
-  let d; try { d = JSON.parse(text.replace(/:\s*-?nan\b/gi, ':null')); } catch (e) { return; }
-  fn(d);
-});
-let whenConnected = () => {};
-
-function send(command) {
-  if (client && client.connected) client.publish(CONFIG.base + '/cmd', String(command).toUpperCase(), { qos: 1 });
-}
-
-function addLog(what, text) {
-  text = text.replace(/^(DISARM|UNLOCK|SETPIN) .*/i, '$1 (PIN hidden)');
-  const li = document.createElement('li');
-  [['span', new Date().toLocaleTimeString([], { hour12: false })], ['span', what], ['b', text]].forEach(([tag, t]) => {
-    const e = document.createElement(tag); e.textContent = t; li.append(e); });
-  $('log').prepend(li);
-  while ($('log').children.length > 60) $('log').lastChild.remove();
-}
-
-function showLink() {
-  const el = $('link');
-  let text, cls = '';
-  if (!client || !client.connected) {
-    text = 'Connecting to the broker';
-    if (failures > 1) { text = 'Cannot reach the broker. Check your internet connection and the address in Connection settings.'; cls = 'bad'; }
-  }
-  else if (board === 'offline') { text = 'Board is offline'; cls = 'bad'; }
-  else if (board === 'online') { text = 'Board is online'; cls = 'ok'; }
-  else if (!lastHeard) text = 'Waiting for the board. Start the simulation.';
-  else {
-    const s = Math.round((Date.now() - lastHeard) / 1000);
-    text = s < 5 ? 'Receiving data' : 'Last message ' + (s < 90 ? s + ' s' : Math.round(s / 60) + ' min') + ' ago';
-    cls = s < 30 ? 'ok' : '';
-  }
-  if (el.textContent !== text) el.textContent = text;
-  el.className = cls;
-  document.querySelectorAll('.side button').forEach(b => { b.disabled = !(client && client.connected); });
-}
-
-function connect() {
-  if (!window.mqtt) { failures = 9; return; }
-  try { new URL(CONFIG.broker); } catch (e) { failures = 9; return; }
-  client = mqtt.connect(CONFIG.broker, { clientId: 'web-' + CONFIG.id + '-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 4000 });
-  client.on('connect', () => { failures = 0; client.subscribe([CONFIG.base + '/#', ...also], () => whenConnected()); showLink(); });
-  client.on('close', () => { failures++; showLink(); });
-  client.on('error', () => {});
-  client.on('message', (topic, bytes, packet) => {
-    const text = bytes.toString();
-    const leaf = topic.startsWith(CONFIG.base + '/') ? topic.slice(CONFIG.base.length + 1) : topic;
-    if (leaf === 'cmd') { addLog('command sent', text); return; }
-    if (!packet.retain && topic.startsWith(CONFIG.base)) lastHeard = Date.now();
-    if (leaf === 'status' && CONFIG.lwt) board = text;
-    if (!leaf.startsWith('tele/') && !CONFIG.quiet) addLog(leaf.split('/').slice(-2).join('/'), text);
-    if (handlers[leaf]) handlers[leaf](text);
-    showLink();
-  });
-}
-
-document.addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'); if (b) send(b.dataset.cmd); });
-document.addEventListener('submit', e => {
-  e.preventDefault();
-  const f = e.target;
-  if (f.dataset.cmd) { send(f.dataset.cmd.replace(/\{(\w+)\}/g, (m, n) => f.elements[n].value.trim())); if (f.dataset.clear) f.reset(); }
-});
-$('setup').elements.broker.value = CONFIG.broker;
-$('setup').elements.base.value = CONFIG.base;
-$('setup').addEventListener('submit', () => {
-  const f = $('setup').elements;
-  try { localStorage.setItem(KEY, JSON.stringify({ broker: f.broker.value.trim(), base: f.base.value.trim().replace(/\/+$/, '') })); } catch (e) {}
-  location.reload();
-});
-$('reset').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); };
-
-// ---------- this project ----------
-const TEXT = { CAR_GREEN: 'Cars go', CAR_YELLOW: 'Cars slow down', PED_WALK: 'Pedestrians cross', PED_CLEAR: 'Finish crossing' };
-const light = (id, isOn, colour) => $(id).setAttribute('fill', isOn ? colour : '#1d3a42');
-let state = '';
-function draw() {
-  light('red', state.startsWith('PED'), '#ff5148'); light('yel', state === 'CAR_YELLOW', '#ffc531'); light('grn', state === 'CAR_GREEN', '#46c37b');
-  light('walk', state === 'PED_WALK' || (state === 'PED_CLEAR' && Math.floor(Date.now() / 250) % 2), '#ffffff');
-}
-on('state/light', v => { state = v; show('phase', TEXT[v] || v); draw(); });
-on('state/request', v => show('req', v === 'WAITING' ? 'Waiting' : 'None'));
-on('event/request', v => show('src', v));
-on('tele/crossings', v => show('cross', v));
-setInterval(draw, 125); draw();
-
-connect();
-showLink();
-setInterval(showLink, 1000);
+$("maintToggle").onchange = e => {
+  const cmd = e.target.checked ? "MAINT_ON" : "MAINT_OFF";
+  client.publish(BASE + "/cmd", cmd, { qos: 1 });
+  addLog("Sent command: " + cmd);
+};
 </script>
 </body>
 </html>
