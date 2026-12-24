@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P04 Virtual Dimmer &amp; Voltmeter</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --ink: #f1f5f9;
+    --muted: #94a3b8; --green: #22c55e; --red: #ef4444;
+    --amber: #f59e0b; --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink); min-height: 100vh; padding: 24px 16px;
+  }
+  .wrap { max-width: 820px; margin: 0 auto; }
+  header {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
+  }
+  h1 { margin: 0; font-size: 1.45rem; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem;
+    font-weight: 600; padding: 6px 14px; border-radius: 999px; background: var(--card);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
+  .pill.ok .dot { background: var(--green); }
+  .pill.bad .dot { background: var(--red); }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 24px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  }
+
+  .meter {
+    background: #0b1220; border: 2px solid #334155; border-radius: 14px;
+    padding: 18px; text-align: center; margin-bottom: 18px;
+  }
+  .volts {
+    font-size: 3rem; font-weight: 800; color: #38bdf8;
+    font-variant-numeric: tabular-nums; line-height: 1.1;
+  }
+  .bar-bg {
+    width: 100%; height: 14px; background: #1e293b;
+    border-radius: 999px; overflow: hidden; margin-top: 12px;
+  }
+  .bar-fill {
+    height: 100%; width: 50%;
+    background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
+    transition: width 0.12s ease;
+  }
+  .bar-labels {
+    display: flex; justify-content: space-between;
+    font-size: 0.78rem; color: var(--muted); margin-top: 4px;
+  }
+
+  .led-preview {
+    width: 76px; height: 76px; border-radius: 50%;
+    margin: 0 auto 8px; background: #334155;
+    border: 3px solid #0f172a; transition: all 0.1s ease;
+  }
+  .center-muted { text-align: center; color: var(--muted); font-size: 0.88rem; }
+
+  .slider-box {
+    background: #0f172a; padding: 14px 16px; border-radius: 10px; margin-bottom: 14px;
+  }
+  .slider-head {
+    display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 8px;
+  }
+  input[type=range] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+
+  .presets {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px;
+  }
+  button {
+    padding: 9px 10px; border: none; border-radius: 8px;
+    font-size: 0.85rem; font-weight: 700; cursor: pointer;
+    background: #334155; color: #fff;
+  }
+  button:hover:not(:disabled) { background: #475569; }
+  button.primary { background: var(--blue); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  dl { margin: 0; }
+  dl div {
+    display: flex; justify-content: space-between;
+    padding: 7px 0; border-top: 1px solid #334155; font-size: 0.9rem;
+  }
+  dt { color: var(--muted); } dd { margin: 0; font-weight: 700; }
+
+  details.conn-box {
+    margin-top: 20px; background: var(--card); border-radius: 16px; padding: 16px 20px;
+  }
+  details.conn-box summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; }
+  .conn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 600px) { .conn-grid { grid-template-columns: 1fr; } }
+  .conn-grid label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+  .conn-grid input {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid #334155; background: #0f172a; color: #fff;
+  }
+  .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+  .log {
+    margin-top: 20px; background: var(--card); border-radius: 16px;
+    padding: 16px 20px; max-height: 160px; overflow-y: auto;
+    font-family: ui-monospace, monospace; font-size: 0.83rem;
+  }
+  .log div { padding: 3px 0; border-bottom: 1px solid #334155; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>P04 Virtual Dimmer &amp; Voltmeter</h1>
+    <div id="conn" class="pill"><span class="dot"></span><span id="connText">Connecting...</span></div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="meter">
+        <div style="font-size:0.85rem;color:var(--muted);margin-bottom:4px">SIMULATED VOLTAGE</div>
+        <div class="volts"><span id="volts">1.65</span> V</div>
+        <div class="bar-bg"><div id="vBar" class="bar-fill"></div></div>
+        <div class="bar-labels"><span>0.0 V</span><span>1.65 V</span><span>3.30 V</span></div>
+      </div>
+
+      <div id="ledOrb" class="led-preview"></div>
+      <div class="center-muted">LED Brightness: <strong id="pctText">50%</strong> (GPIO 25)</div>
+    </section>
+
+    <section class="card">
+      <div class="slider-box">
+        <div class="slider-head">
+          <span>Virtual Potentiometer</span>
+          <strong id="sliderVal">50%</strong>
+        </div>
+        <input id="dimSlider" type="range" min="0" max="100" value="50" disabled>
+      </div>
+
+      <div class="presets">
+        <button data-pct="0" disabled>0%</button>
+        <button data-pct="25" disabled>25%</button>
+        <button data-pct="50" disabled>50%</button>
+        <button data-pct="75" disabled>75%</button>
+        <button data-pct="100" disabled>100%</button>
+      </div>
+
+      <dl>
+        <div><dt>Topic</dt><dd id="activeTopic">–</dd></div>
+        <div><dt>Mode</dt><dd id="stMode">WEB</dd></div>
+        <div><dt>Raw ADC (0–4095)</dt><dd id="stRaw">2047</dd></div>
+      </dl>
+    </section>
+  </div>
+
+  <details class="conn-box">
+    <summary>MQTT Connection Settings</summary>
+    <div class="conn-grid">
+      <div>
+        <label for="cfgBroker">Broker (WebSocket URL)</label>
+        <input id="cfgBroker" type="text">
+      </div>
+      <div>
+        <label for="cfgBase">Base Topic</label>
+        <input id="cfgBase" type="text">
+      </div>
+    </div>
+    <div class="conn-actions">
+      <button class="primary" id="saveConn">Save &amp; Reconnect</button>
+      <button id="presetP04">Use p04</button>
+      <button id="presetMosq">Mosquitto</button>
+      <button id="resetConn">Reset</button>
+    </div>
+  </details>
+
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+const DEFAULTS = {
+  broker: "wss://broker.emqx.io:8084/mqtt",
+  base: "esp32lab/student32/p04"
+};
+const STORAGE_KEY = "esp32-p04-conn";
+
+let cfg = { ...DEFAULTS };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}); } catch (e) {}
+
+const $ = id => document.getElementById(id);
+$("cfgBroker").value = cfg.broker;
+$("cfgBase").value = cfg.base;
+$("activeTopic").textContent = cfg.base;
+
+let client = null;
+let sendThrottle = 0;
+
+function addLog(msg) {
+  const d = document.createElement("div");
+  d.textContent = `[${new Date().toLocaleTimeString([], { hour12: false })}] ${msg}`;
+  $("log").prepend(d);
+  while ($("log").children.length > 30) $("log").lastChild.remove();
+}
+
+function updateLedPreview(pct) {
+  const alpha = (pct / 100).toFixed(2);
+  const glow = Math.round((pct / 100) * 34);
+  $("ledOrb").style.background = pct > 0 ? `rgba(250, 204, 21, ${Math.max(0.15, alpha)})` : "#334155";
+  $("ledOrb").style.boxShadow = pct > 0 ? `0 0 ${glow}px rgba(250, 204, 21, 0.85)` : "none";
+  $("pctText").textContent = pct + "%";
+}
+
+function setControls(on) {
+  $("dimSlider").disabled = !on;
+  document.querySelectorAll(".presets button").forEach(b => b.disabled = !on);
+}
+
+function sendDim(pct) {
+  if (!client || !client.connected) return;
+  client.publish(cfg.base + "/cmd", `DIM ${pct}`, { qos: 1 });
+  addLog(`Sent: DIM ${pct}`);
+}
+
+function connectMqtt() {
+  if (client) { try { client.end(true); } catch (e) {} }
+  $("conn").className = "pill";
+  $("connText").textContent = "Connecting...";
+  setControls(false);
+
+  client = mqtt.connect(cfg.broker, {
+    clientId: "web-p04-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000
+  });
+
+  client.on("connect", () => {
+    $("conn").className = "pill ok";
+    $("connText").textContent = "Connected";
+    setControls(true);
+    client.subscribe(cfg.base + "/#");
+    addLog(`Connected to ${cfg.broker} (${cfg.base})`);
+  });
+
+  client.on("close", () => {
+    $("conn").className = "pill bad";
+    $("connText").textContent = "Disconnected";
+    setControls(false);
+  });
+
+  client.on("message", (topic, payload) => {
+    const leaf = topic.replace(cfg.base + "/", "");
+    const val = payload.toString();
+
+    if (leaf === "tele/voltage") {
+      const v = parseFloat(val) || 0;
+      $("volts").textContent = v.toFixed(2);
+      $("vBar").style.width = Math.min(100, (v / 3.3) * 100).toFixed(1) + "%";
+    } else if (leaf === "tele/raw") {
+      $("stRaw").textContent = val;
+    } else if (leaf === "tele/percent") {
+      const pct = parseInt(val, 10) || 0;
+      updateLedPreview(pct);
+      if (document.activeElement !== $("dimSlider")) {
+        $("dimSlider").value = pct;
+        $("sliderVal").textContent = pct + "%";
+      }
+    } else if (leaf === "state/mode") {
+      $("stMode").textContent = val;
+    } else if (leaf === "reply") {
+      addLog("Board: " + val);
+    } else if (leaf === "status") {
+      addLog("Board status: " + val);
+      $("conn").className = val === "online" ? "pill ok" : "pill bad";
+      $("connText").textContent = val === "online" ? "Board online" : "Board offline";
+    }
+  });
+}
+
+$("dimSlider").oninput = e => {
+  const pct = e.target.value;
+  $("sliderVal").textContent = pct + "%";
+  const now = Date.now();
+  if (now - sendThrottle > 120 && client && client.connected) {
+    sendThrottle = now;
+    client.publish(cfg.base + "/cmd", `DIM ${pct}`);
+  }
+};
+
+$("dimSlider").onchange = e => sendDim(e.target.value);
+
+document.querySelectorAll(".presets button").forEach(b => {
+  b.onclick = () => {
+    const pct = b.dataset.pct;
+    $("dimSlider").value = pct;
+    $("sliderVal").textContent = pct + "%";
+    sendDim(pct);
+  };
+});
+
+function applySettings(broker, base) {
+  cfg.broker = broker.trim();
+  cfg.base = base.trim().replace(/\/+$/, "");
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  $("cfgBroker").value = cfg.broker;
+  $("cfgBase").value = cfg.base;
+  $("activeTopic").textContent = cfg.base;
+  connectMqtt();
+}
+
+$("saveConn").onclick = () => applySettings($("cfgBroker").value, $("cfgBase").value);
+$("presetP04").onclick = () => applySettings($("cfgBroker").value, "esp32lab/student32/p04");
+$("presetMosq").onclick = () => applySettings("wss://test.mosquitto.org:8081/mqtt", $("cfgBase").value);
+$("resetConn").onclick = () => applySettings(DEFAULTS.broker, DEFAULTS.base);
+
+connectMqtt();
+</script>
+</body>
+</html>
