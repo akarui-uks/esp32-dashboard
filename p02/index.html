@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>P02 2-LED Traffic Light</title>
+<title>P02 3-LED Traffic Light</title>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js"></script>
 <style>
   :root {
@@ -12,6 +12,7 @@
     --ink: #f1f5f9;
     --muted: #94a3b8;
     --green: #22c55e;
+    --yellow: #eab308;
     --red: #ef4444;
     --amber: #f59e0b;
     --off: #334155;
@@ -25,110 +26,56 @@
     min-height: 100vh;
     padding: 24px 16px;
   }
-  .wrap { max-width: 720px; margin: 0 auto; }
+  .wrap { max-width: 820px; margin: 0 auto; }
   header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 24px;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
   }
   h1 { margin: 0; font-size: 1.5rem; }
   .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: var(--card);
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 0.9rem; font-weight: 600; padding: 6px 14px;
+    border-radius: 999px; background: var(--card);
   }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); }
   .pill.ok .dot { background: var(--green); }
   .pill.bad .dot { background: var(--red); }
 
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
 
   .card {
-    background: var(--card);
-    border-radius: 16px;
-    padding: 24px;
+    background: var(--card); border-radius: 16px; padding: 24px;
     box-shadow: 0 10px 25px rgba(0,0,0,0.3);
   }
-  .signal-box {
-    display: flex;
-    justify-content: center;
-    gap: 32px;
-    margin: 12px 0 20px;
-  }
-  .lamp-wrap { text-align: center; }
+  .signal-box { display: flex; justify-content: center; gap: 18px; margin: 12px 0 20px; }
+  .lamp-wrap { text-align: center; font-size: 0.85rem; }
   .lamp {
-    width: 96px;
-    height: 96px;
-    border-radius: 50%;
-    background: var(--off);
-    border: 4px solid #0f172a;
+    width: 80px; height: 80px; border-radius: 50%;
+    background: var(--off); border: 4px solid #0f172a;
     transition: background 0.1s ease, box-shadow 0.1s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 2.2rem;
-    margin: 0 auto 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.8rem; margin: 0 auto 8px;
   }
-  .lamp.green-on {
-    background: var(--green);
-    box-shadow: 0 0 36px rgba(34, 197, 94, 0.75);
-  }
-  .lamp.red-on {
-    background: var(--red);
-    box-shadow: 0 0 36px rgba(239, 68, 68, 0.75);
-  }
-  .status-text {
-    text-align: center;
-    font-size: 1.35rem;
-    font-weight: 700;
-    margin: 0;
-  }
-  .sub-text {
-    text-align: center;
-    color: var(--muted);
-    font-size: 0.9rem;
-    margin: 6px 0 0;
-  }
+  .lamp.green-on  { background: var(--green);  box-shadow: 0 0 32px rgba(34, 197, 94, 0.75); }
+  .lamp.yellow-on { background: var(--yellow); box-shadow: 0 0 32px rgba(234, 179, 8, 0.8); }
+  .lamp.red-on    { background: var(--red);    box-shadow: 0 0 32px rgba(239, 68, 68, 0.75); }
+  .status-text { text-align: center; font-size: 1.35rem; font-weight: 700; margin: 0; }
+  .sub-text { text-align: center; color: var(--muted); font-size: 0.9rem; margin: 6px 0 0; }
 
   .btn {
-    width: 100%;
-    padding: 14px;
-    border: none;
-    border-radius: 10px;
-    font-size: 1rem;
-    font-weight: 700;
-    cursor: pointer;
-    background: #3b82f6;
-    color: #fff;
-    margin-bottom: 18px;
+    width: 100%; padding: 13px; border: none; border-radius: 10px;
+    font-size: 1rem; font-weight: 700; cursor: pointer;
+    background: #3b82f6; color: #fff; margin-bottom: 14px;
   }
   .btn:hover:not(:disabled) { background: #2563eb; }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .switch-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: #0f172a;
-    padding: 14px 16px;
-    border-radius: 10px;
-    margin-bottom: 18px;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #0f172a; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px;
   }
-  .switch {
-    position: relative;
-    display: inline-block;
-    width: 52px;
-    height: 28px;
-  }
+  .switch { position: relative; display: inline-block; width: 52px; height: 28px; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute; cursor: pointer; inset: 0;
@@ -141,23 +88,57 @@
   input:checked + .slider { background: var(--amber); }
   input:checked + .slider:before { transform: translateX(24px); }
 
+  .timer-box {
+    background: #0f172a; padding: 12px 14px; border-radius: 10px; margin-bottom: 14px;
+  }
+  .timer-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .timer-row:last-child { margin-bottom: 0; }
+  .timer-row label { flex: 1; font-size: 0.88rem; color: var(--muted); }
+  .timer-row input {
+    width: 64px; padding: 6px 8px; border-radius: 6px;
+    border: 1px solid #334155; background: #1e293b; color: #fff;
+    font-size: 0.95rem; text-align: center;
+  }
+  .timer-row button {
+    padding: 6px 12px; border: none; border-radius: 6px;
+    background: #334155; color: #fff; font-weight: 600; cursor: pointer;
+  }
+  .timer-row button:hover:not(:disabled) { background: #475569; }
+  .timer-row button:disabled { opacity: 0.45; cursor: not-allowed; }
+
   dl { margin: 0; }
   dl div {
     display: flex; justify-content: space-between;
-    padding: 8px 0; border-top: 1px solid #334155; font-size: 0.95rem;
+    padding: 7px 0; border-top: 1px solid #334155; font-size: 0.9rem;
   }
   dt { color: var(--muted); }
   dd { margin: 0; font-weight: 700; }
 
+  details.conn-box {
+    margin-top: 20px; background: var(--card); border-radius: 16px;
+    padding: 16px 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  }
+  details.conn-box summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; }
+  .conn-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;
+  }
+  @media (max-width: 600px) { .conn-grid { grid-template-columns: 1fr; } }
+  .conn-grid label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+  .conn-grid input {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 0.9rem;
+  }
+  .conn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .conn-actions button {
+    padding: 8px 14px; border: none; border-radius: 8px;
+    background: #334155; color: #fff; font-weight: 600; cursor: pointer; font-size: 0.88rem;
+  }
+  .conn-actions button.primary { background: #3b82f6; }
+
   .log {
-    margin-top: 20px;
-    background: var(--card);
-    border-radius: 16px;
-    padding: 16px 20px;
-    max-height: 180px;
-    overflow-y: auto;
-    font-family: ui-monospace, monospace;
-    font-size: 0.85rem;
+    margin-top: 20px; background: var(--card); border-radius: 16px;
+    padding: 16px 20px; max-height: 170px; overflow-y: auto;
+    font-family: ui-monospace, monospace; font-size: 0.83rem;
   }
   .log div { padding: 3px 0; border-bottom: 1px solid #334155; color: var(--muted); }
 </style>
@@ -165,7 +146,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>P02 Traffic Light (2-LED)</h1>
+    <h1>Traffic Light (3-LED)</h1>
     <div id="conn" class="pill"><span class="dot"></span><span id="connText">Connecting...</span></div>
   </header>
 
@@ -174,11 +155,15 @@
       <div class="signal-box">
         <div class="lamp-wrap">
           <div id="lampGreen" class="lamp">🚗</div>
-          <div>Cars (GPIO 27)</div>
+          <div>Cars (27)</div>
+        </div>
+        <div class="lamp-wrap">
+          <div id="lampYellow" class="lamp">⚠️</div>
+          <div>Wait (26)</div>
         </div>
         <div class="lamp-wrap">
           <div id="lampRed" class="lamp">🚶</div>
-          <div>Humans (GPIO 25)</div>
+          <div>Human (25)</div>
         </div>
       </div>
       <p id="phase" class="status-text">Waiting for board...</p>
@@ -191,7 +176,7 @@
       <div class="switch-row">
         <div>
           <strong>Maintenance Off</strong>
-          <div style="font-size:0.8rem;color:var(--muted)">Turns both LEDs off</div>
+          <div style="font-size:0.8rem;color:var(--muted)">Turns all LEDs off</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="maintToggle" disabled>
@@ -199,7 +184,27 @@
         </label>
       </div>
 
+      <div class="timer-box">
+        <div class="timer-row">
+          <label for="greenSec">Green LED time (s)</label>
+          <input id="greenSec" type="number" min="2" max="60" value="6">
+          <button id="setGreen" disabled>Set</button>
+        </div>
+        <div class="timer-row">
+          <label for="yellowSec">Yellow LED time (s)</label>
+          <input id="yellowSec" type="number" min="1" max="15" value="2">
+          <button id="setYellow" disabled>Set</button>
+        </div>
+        <div class="timer-row">
+          <label for="redSec">Red LED time (s)</label>
+          <input id="redSec" type="number" min="2" max="60" value="5">
+          <button id="setRed" disabled>Set</button>
+        </div>
+      </div>
+
       <dl>
+        <div><dt>Topic</dt><dd id="activeTopic">–</dd></div>
+        <div><dt>Active Timers</dt><dd><span id="tGreen">6</span>s G / <span id="tYellow">2</span>s Y / <span id="tRed">5</span>s R</dd></div>
         <div><dt>Pedestrian Request</dt><dd id="req">–</dd></div>
         <div><dt>Last Request From</dt><dd id="src">–</dd></div>
         <div><dt>Total Crossings</dt><dd id="cross">–</dd></div>
@@ -207,29 +212,63 @@
     </section>
   </div>
 
+  <details class="conn-box">
+    <summary>MQTT Connection Settings (switch p02 / p32 / broker)</summary>
+    <div class="conn-grid">
+      <div>
+        <label for="cfgBroker">MQTT Broker (WebSocket URL)</label>
+        <input id="cfgBroker" type="text" placeholder="wss://broker.emqx.io:8084/mqtt">
+      </div>
+      <div>
+        <label for="cfgBase">Base Topic</label>
+        <input id="cfgBase" type="text" placeholder="esp32lab/student32/p02">
+      </div>
+    </div>
+    <div class="conn-actions">
+      <button class="primary" id="saveConn">Save &amp; Reconnect</button>
+      <button id="presetP02">Use p02</button>
+      <button id="presetP32">Use p32</button>
+      <button id="presetMosq">Mosquitto Broker</button>
+      <button id="resetConn">Reset Defaults</button>
+    </div>
+  </details>
+
   <div class="log" id="log"></div>
 </div>
 
 <script>
-const BROKER = "wss://broker.emqx.io:8084/mqtt";
-const BASE   = "esp32lab/student32/p02";
+const DEFAULTS = {
+  broker: "wss://broker.emqx.io:8084/mqtt",
+  base: "esp32lab/student32/p02"
+};
+const STORAGE_KEY = "esp32-p02-conn";
+
+let cfg = { ...DEFAULTS };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}); } catch (e) {}
 
 const $ = id => document.getElementById(id);
+$("cfgBroker").value = cfg.broker;
+$("cfgBase").value = cfg.base;
+$("activeTopic").textContent = cfg.base;
+
 let currentState = "";
 let blinkTimer = null;
 let blinkPhase = false;
+let client = null;
 
 function addLog(msg) {
   const d = document.createElement("div");
   d.textContent = `[${new Date().toLocaleTimeString([], { hour12: false })}] ${msg}`;
   $("log").prepend(d);
-  while ($("log").children.length > 30) $("log").lastChild.remove();
+  while ($("log").children.length > 35) $("log").lastChild.remove();
 }
 
 function updateVisuals() {
   const g = $("lampGreen");
+  const y = $("lampYellow");
   const r = $("lampRed");
   g.classList.remove("green-on");
+  y.classList.remove("yellow-on");
   r.classList.remove("red-on");
 
   if (currentState === "CAR_GREEN") {
@@ -239,7 +278,11 @@ function updateVisuals() {
   } else if (currentState === "CAR_BLINK") {
     if (blinkPhase) g.classList.add("green-on");
     $("phase").textContent = "CARS STOPPING";
-    $("phaseSub").textContent = "Blinking 5 times before red...";
+    $("phaseSub").textContent = "Blinking 5 times before yellow...";
+  } else if (currentState === "YELLOW") {
+    y.classList.add("yellow-on");
+    $("phase").textContent = "CAUTION — YELLOW";
+    $("phaseSub").textContent = "Yellow LED solid ON";
   } else if (currentState === "PED_RED") {
     r.classList.add("red-on");
     $("phase").textContent = "PEDESTRIANS WALK";
@@ -250,7 +293,7 @@ function updateVisuals() {
     $("phaseSub").textContent = "Blinking 5 times before green...";
   } else if (currentState === "MAINT_OFF") {
     $("phase").textContent = "MAINTENANCE OFF";
-    $("phaseSub").textContent = "System paused — LEDs off";
+    $("phaseSub").textContent = "System paused — all LEDs off";
   }
 }
 
@@ -266,66 +309,125 @@ function setBlinkLoop(active) {
   }
 }
 
-const client = mqtt.connect(BROKER, {
-  clientId: "web-p02-" + Math.random().toString(16).slice(2, 10),
-  reconnectPeriod: 3000
-});
+function setControlsEnabled(enabled) {
+  $("maintToggle").disabled = !enabled;
+  $("setGreen").disabled = !enabled;
+  $("setYellow").disabled = !enabled;
+  $("setRed").disabled = !enabled;
+  $("walkBtn").disabled = !enabled || currentState === "MAINT_OFF";
+}
 
-client.on("connect", () => {
-  $("conn").className = "pill ok";
-  $("connText").textContent = "Connected";
-  $("walkBtn").disabled = false;
-  $("maintToggle").disabled = false;
-  client.subscribe(BASE + "/#");
-  addLog("Connected to broker.emqx.io");
-});
+function connectMqtt() {
+  if (client) { try { client.end(true); } catch (e) {} }
+  $("conn").className = "pill";
+  $("connText").textContent = "Connecting...";
+  setControlsEnabled(false);
 
-client.on("close", () => {
-  $("conn").className = "pill bad";
-  $("connText").textContent = "Disconnected";
-  $("walkBtn").disabled = true;
-  $("maintToggle").disabled = true;
-});
+  client = mqtt.connect(cfg.broker, {
+    clientId: "web-traffic-" + Math.random().toString(16).slice(2, 10),
+    reconnectPeriod: 3000
+  });
 
-client.on("message", (topic, payload) => {
-  const leaf = topic.replace(BASE + "/", "");
-  const val = payload.toString();
+  client.on("connect", () => {
+    $("conn").className = "pill ok";
+    $("connText").textContent = "Connected";
+    setControlsEnabled(true);
+    client.subscribe(cfg.base + "/#");
+    addLog(`Connected to ${cfg.broker} (${cfg.base})`);
+  });
 
-  if (leaf === "state/light") {
-    currentState = val;
-    setBlinkLoop(val === "CAR_BLINK" || val === "PED_BLINK");
-    updateVisuals();
-    $("maintToggle").checked = (val === "MAINT_OFF");
-    $("walkBtn").disabled = (val === "MAINT_OFF");
-    addLog(`state/light -> ${val}`);
-  } else if (leaf === "state/request") {
-    $("req").textContent = val === "WAITING" ? "Waiting" : "None";
-  } else if (leaf === "event/request") {
-    $("src").textContent = val;
-  } else if (leaf === "tele/crossings") {
-    $("cross").textContent = val;
-  } else if (leaf === "status") {
-    addLog(`Board status: ${val}`);
-    if (val === "offline") {
-      $("conn").className = "pill bad";
-      $("connText").textContent = "Board offline";
-    } else if (val === "online") {
-      $("conn").className = "pill ok";
-      $("connText").textContent = "Board online";
+  client.on("close", () => {
+    $("conn").className = "pill bad";
+    $("connText").textContent = "Disconnected";
+    setControlsEnabled(false);
+  });
+
+  client.on("message", (topic, payload) => {
+    const leaf = topic.replace(cfg.base + "/", "");
+    const val = payload.toString();
+
+    if (leaf === "state/light") {
+      currentState = val;
+      setBlinkLoop(val === "CAR_BLINK" || val === "PED_BLINK");
+      updateVisuals();
+      $("maintToggle").checked = (val === "MAINT_OFF");
+      $("walkBtn").disabled = (val === "MAINT_OFF");
+      addLog(`state/light -> ${val}`);
+    } else if (leaf === "state/t_green") {
+      $("tGreen").textContent = val;
+      if (document.activeElement !== $("greenSec")) $("greenSec").value = val;
+    } else if (leaf === "state/t_yellow") {
+      $("tYellow").textContent = val;
+      if (document.activeElement !== $("yellowSec")) $("yellowSec").value = val;
+    } else if (leaf === "state/t_red") {
+      $("tRed").textContent = val;
+      if (document.activeElement !== $("redSec")) $("redSec").value = val;
+    } else if (leaf === "state/request") {
+      $("req").textContent = val === "WAITING" ? "Waiting" : "None";
+    } else if (leaf === "event/request") {
+      $("src").textContent = val;
+    } else if (leaf === "tele/crossings") {
+      $("cross").textContent = val;
+    } else if (leaf === "reply") {
+      addLog(`Board: ${val}`);
+    } else if (leaf === "status") {
+      addLog(`Board status: ${val}`);
+      if (val === "offline") {
+        $("conn").className = "pill bad";
+        $("connText").textContent = "Board offline";
+      } else if (val === "online") {
+        $("conn").className = "pill ok";
+        $("connText").textContent = "Board online";
+      }
     }
-  }
-});
+  });
+}
+
+function applySettings(broker, base) {
+  cfg.broker = broker.trim();
+  cfg.base = base.trim().replace(/\/+$/, "");
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  $("cfgBroker").value = cfg.broker;
+  $("cfgBase").value = cfg.base;
+  $("activeTopic").textContent = cfg.base;
+  connectMqtt();
+}
+
+$("saveConn").onclick = () => applySettings($("cfgBroker").value, $("cfgBase").value);
+$("presetP02").onclick = () => applySettings($("cfgBroker").value, "esp32lab/student32/p02");
+$("presetP32").onclick = () => applySettings($("cfgBroker").value, "esp32lab/student32/p32");
+$("presetMosq").onclick = () => applySettings("wss://test.mosquitto.org:8081/mqtt", $("cfgBase").value);
+$("resetConn").onclick = () => applySettings(DEFAULTS.broker, DEFAULTS.base);
 
 $("walkBtn").onclick = () => {
-  client.publish(BASE + "/cmd", "WALK", { qos: 1 });
-  addLog("Sent command: WALK");
+  client.publish(cfg.base + "/cmd", "WALK", { qos: 1 });
+  addLog("Sent: WALK");
 };
-
 $("maintToggle").onchange = e => {
   const cmd = e.target.checked ? "MAINT_ON" : "MAINT_OFF";
-  client.publish(BASE + "/cmd", cmd, { qos: 1 });
-  addLog("Sent command: " + cmd);
+  client.publish(cfg.base + "/cmd", cmd, { qos: 1 });
+  addLog("Sent: " + cmd);
 };
+$("setGreen").onclick = () => {
+  const sec = Math.max(2, Math.min(60, parseInt($("greenSec").value, 10) || 6));
+  $("greenSec").value = sec;
+  client.publish(cfg.base + "/cmd", `GREEN ${sec}`, { qos: 1 });
+  addLog(`Sent: GREEN ${sec}`);
+};
+$("setYellow").onclick = () => {
+  const sec = Math.max(1, Math.min(15, parseInt($("yellowSec").value, 10) || 2));
+  $("yellowSec").value = sec;
+  client.publish(cfg.base + "/cmd", `YELLOW ${sec}`, { qos: 1 });
+  addLog(`Sent: YELLOW ${sec}`);
+};
+$("setRed").onclick = () => {
+  const sec = Math.max(2, Math.min(60, parseInt($("redSec").value, 10) || 5));
+  $("redSec").value = sec;
+  client.publish(cfg.base + "/cmd", `RED ${sec}`, { qos: 1 });
+  addLog(`Sent: RED ${sec}`);
+};
+
+connectMqtt();
 </script>
 </body>
 </html>
